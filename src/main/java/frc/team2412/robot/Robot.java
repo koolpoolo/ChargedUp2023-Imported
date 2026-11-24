@@ -76,14 +76,13 @@ public class Robot extends TimedRobot {
 		LiveWindow.enableTelemetry(PDP);
 
 		subsystems = new Subsystems();
-		controls = new Controls(subsystems);
-
 		// PathPlanner's NamedCommands and AutoBuilder must be set up BEFORE any autos
 		// are built, so do
 		// this before creating the AutonomousChooser.
-		AutonomousTrajectories.registerNamedCommands();
 		configureAutoBuilder();
+		AutonomousTrajectories.registerNamedCommands();
 		autonomousChooser = new AutonomousChooser();
+		controls = new Controls(subsystems);
 
 		if (subsystems.drivebaseSubsystem != null) {
 			subsystems.drivebaseSubsystem.enableNoMotionCalibration();

@@ -187,8 +187,12 @@ public class ArmLEDSubsystem extends SubsystemBase {
 
 	/** Called during Teleop to set LED to red or blue based off alliance. */
 	public void setLEDAlliance() {
+		var alliance = DriverStation.getAlliance();
+		if (alliance.isEmpty()) {
+			return;
+		}
 
-		if (DriverStation.getAlliance().get() == DriverStation.Alliance.Red) {
+		if (alliance.get() == DriverStation.Alliance.Red) {
 			// red
 			color1 = ColorSelector.RED;
 
