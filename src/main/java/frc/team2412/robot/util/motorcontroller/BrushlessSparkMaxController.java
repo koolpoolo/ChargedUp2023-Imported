@@ -1,27 +1,36 @@
+
 package frc.team2412.robot.util.motorcontroller;
 
-import com.revrobotics.CANSparkMax;
-import com.revrobotics.CANSparkMaxLowLevel.MotorType;
-import com.revrobotics.MotorFeedbackSensor;
+import com.revrobotics.PersistMode;
 import com.revrobotics.REVLibError;
-import com.revrobotics.SparkMaxPIDController;
+import com.revrobotics.ResetMode;
+
+import com.revrobotics.spark.FeedbackSensor;
+import com.revrobotics.spark.SparkClosedLoopController;
+import com.revrobotics.spark.SparkLowLevel.MotorType;
+import com.revrobotics.spark.SparkMax;
+
+import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
+import com.revrobotics.spark.config.SparkMaxConfig;
+
+import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.wpilibj.DriverStation;
+
 import frc.team2412.robot.sim.PhysicsSim;
-import frc.team2412.robot.sim.SparkMaxSimProfile;
 import frc.team2412.robot.subsystems.DrivebaseSubsystem;
 
 public class BrushlessSparkMaxController extends MotorController {
-	private static final double TICKS_PER_ROTATION = 42.0;
+
 	private static final double FREE_SPEED_RPS = 5676.0 / 60.0;
 
-	private final CANSparkMax motor;
-	private final SparkMaxPIDController motorPID;
+	private final SparkMax motor;
+	private final SparkClosedLoopController motorPID;
 
 	private MotorControlMode mode;
 
 	public BrushlessSparkMaxController(int id, MotorControlMode mode) {
-		this.motor = new CANSparkMax(id, MotorType.kBrushless);
-		this.motorPID = motor.getPIDController();
+		this.motor = new SparkMax(id, MotorType.kBrushless);
+		this.motorPID = motor.getClosedLoopController();
 		this.mode = mode;
 
 		useIntegratedEncoder();
@@ -31,22 +40,58 @@ public class BrushlessSparkMaxController extends MotorController {
 		this(id, MotorControlMode.PERCENT);
 	}
 
+	/**
+	 * Applies a SparkMax configuration without resetting or persisting
+	 * parameters.
+	 */
+	private void configure(SparkMaxConfig config) {
+		REVLibError error = motor.configure(
+				config,
+				ResetMode.kNoResetSafeParameters,
+				PersistMode.kNoPersistParameters);
+
+		reportError(error);
+	}
+
+	private void reportError(REVLibError error) {
+		if (error != REVLibError.kOk) {
+			DriverStation.reportWarning(error.toString(), false);
+		}
+	}
+
 	@Override
 	public void setNeutralMode(MotorNeutralMode mode) {
-		this.motor.setIdleMode(mode.getREV());
+		SparkMaxConfig config = new SparkMaxConfig();
+		config.idleMode(mode.getREV());
+
+		configure(config);
 	}
 
 	@Override
 	public void configFactoryDefault() {
-		this.motor.restoreFactoryDefaults();
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		// Factory-default idle mode is coast.
+		config.idleMode(IdleMode.kCoast);
+
+		REVLibError error = motor.configure(
+				config,
+				ResetMode.kResetSafeParameters,
+				PersistMode.kNoPersistParameters);
+
+		reportError(error);
 	}
 
 	@Override
 	public void setPIDF(double P, double I, double D, double F) {
-		motorPID.setP(P);
-		motorPID.setI(I);
-		motorPID.setD(D);
-		motorPID.setFF(F);
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.closedLoop.pid(P, I, D);
+
+		// REVLib 2026 uses kV for velocity feedforward.
+		config.closedLoop.feedForward.kV(F);
+
+		configure(config);
 	}
 
 	@Override
@@ -56,17 +101,20 @@ public class BrushlessSparkMaxController extends MotorController {
 
 	@Override
 	public void set(double setpoint, MotorControlMode mode) {
+
+		// Convert rotations per second to RPM.
 		if (mode == MotorControlMode.VELOCITY) {
-			setpoint = setpoint * 60; // rps to rpm
+			setpoint *= 60.0;
 		}
 
 		if (mode == MotorControlMode.VOLTAGE) {
-			this.motor.setVoltage(setpoint);
+			motor.setVoltage(setpoint);
 		} else {
-			REVLibError error = motorPID.setReference(setpoint, mode.getREV());
-			if (error != REVLibError.kOk) {
-				DriverStation.reportWarning(error.toString(), false);
-			}
+			REVLibError error = motorPID.setSetpoint(
+					setpoint,
+					mode.getREV());
+
+			reportError(error);
 		}
 	}
 
@@ -77,7 +125,7 @@ public class BrushlessSparkMaxController extends MotorController {
 
 	@Override
 	public void setIntegratedEncoderPosition(double position) {
-		motor.getEncoder().setPosition(position);
+		reportError(motor.getEncoder().setPosition(position));
 	}
 
 	@Override
@@ -90,41 +138,66 @@ public class BrushlessSparkMaxController extends MotorController {
 		this.mode = mode;
 	}
 
-	public void setFeedbackDevice(MotorFeedbackSensor sensor) {
-		motorPID.setFeedbackDevice(sensor);
+	/**
+	 * Configures the feedback sensor used by the closed-loop controller.
+	 */
+	public void setFeedbackDevice(FeedbackSensor sensor) {
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.closedLoop.feedbackSensor(sensor);
+
+		configure(config);
 	}
 
 	@Override
 	public void useIntegratedEncoder() {
-		setFeedbackDevice(motor.getEncoder());
+		setFeedbackDevice(FeedbackSensor.kPrimaryEncoder);
 	}
 
 	@Override
 	public void setInverted(boolean invert) {
-		motor.setInverted(invert);
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.inverted(invert);
+
+		configure(config);
 	}
 
 	@Override
 	public void setNominalVoltage(double voltage) {
-		motor.enableVoltageCompensation(voltage);
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.voltageCompensation(voltage);
+
+		configure(config);
 	}
 
 	@Override
 	public void configureOptimization() {
-		motorPID.setPositionPIDWrappingEnabled(true);
-		motorPID.setPositionPIDWrappingMaxInput(DrivebaseSubsystem.STEER_REDUCTION);
-		motorPID.setPositionPIDWrappingMinInput(0);
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.closedLoop
+				.positionWrappingEnabled(true)
+				.positionWrappingInputRange(
+						0,
+						DrivebaseSubsystem.STEER_REDUCTION);
+
+		configure(config);
 	}
 
 	@Override
 	public void setAverageDepth(int depth) {
-		motor.getEncoder().setAverageDepth(depth);
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.encoder.quadratureAverageDepth(depth);
+
+		configure(config);
 	}
 
 	@Override
 	public double getVelocity() {
-		// rpm to rps
-		return motor.getEncoder().getVelocity() / 60;
+		// Convert RPM to rotations per second.
+		return motor.getAbsoluteEncoder().getVelocity() / 60.0;
 	}
 
 	@Override
@@ -139,7 +212,11 @@ public class BrushlessSparkMaxController extends MotorController {
 
 	@Override
 	public void configCurrentLimit(int limit) {
-		motor.setSmartCurrentLimit(limit);
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.smartCurrentLimit(limit);
+
+		configure(config);
 	}
 
 	@Override
@@ -149,16 +226,27 @@ public class BrushlessSparkMaxController extends MotorController {
 
 	@Override
 	public void setMeasurementPeriod(int periodMS) {
-		motor.getEncoder().setMeasurementPeriod(periodMS);
+		SparkMaxConfig config = new SparkMaxConfig();
+
+		config.encoder.quadratureMeasurementPeriod(periodMS);
+
+		configure(config);
 	}
 
 	@Override
 	public void flashMotor() {
-		motor.burnFlash();
+		REVLibError error = motor.configure(
+				new SparkMaxConfig(),
+				ResetMode.kNoResetSafeParameters,
+				PersistMode.kPersistParameters);
+
+		reportError(error);
 	}
 
 	@Override
 	public void simulationConfig(PhysicsSim sim) {
-		sim.addSparkMax(motor, SparkMaxSimProfile.SparkMaxConstants.STALL_TORQUE, FREE_SPEED_RPS * 60);
+		sim.addSparkMax(
+				motor,
+				DCMotor.getNEO(1));
 	}
 }

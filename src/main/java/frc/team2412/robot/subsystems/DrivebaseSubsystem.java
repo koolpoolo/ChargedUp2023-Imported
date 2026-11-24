@@ -1,7 +1,9 @@
 package frc.team2412.robot.subsystems;
 
-import com.ctre.phoenix.sensors.SensorInitializationStrategy;
-import com.ctre.phoenix.sensors.WPI_CANCoder;
+import com.ctre.phoenix6.BaseStatusSignal;
+import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.hardware.CANcoder;
+import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
@@ -45,111 +47,109 @@ public class DrivebaseSubsystem extends SubsystemBase {
 
 	// ordered from front left, front right, back left, back right
 	private static final Rotation2d[] PRACTICE_DRIVEBASE_ENCODER_OFFSETS = {
-		Rotation2d.fromDegrees(165.674),
-		Rotation2d.fromDegrees(251.982),
-		Rotation2d.fromDegrees(205.839),
-		Rotation2d.fromDegrees(311.396)
+			Rotation2d.fromDegrees(165.674),
+			Rotation2d.fromDegrees(251.982),
+			Rotation2d.fromDegrees(205.839),
+			Rotation2d.fromDegrees(311.396)
 	};
 	private static final Rotation2d[] COMP_DRIVEBASE_ENCODER_OFFSETS = {
-		// ALIGNMENT WITH BEVELS FACING RIGHT
-		Rotation2d.fromDegrees(249.521484),
-		Rotation2d.fromDegrees(298.388672),
-		Rotation2d.fromDegrees(314.912109),
-		Rotation2d.fromDegrees(21.685547 + 180)
+			// ALIGNMENT WITH BEVELS FACING RIGHT
+			Rotation2d.fromDegrees(249.521484),
+			Rotation2d.fromDegrees(298.388672),
+			Rotation2d.fromDegrees(314.912109),
+			Rotation2d.fromDegrees(21.685547 + 180)
 	};
 
 	// max drive speed is from SDS website and not calculated with robot weight
 	public static final double MAX_DRIVE_SPEED_METERS_PER_SEC = IS_COMP ? 4.4196 : 4.1148;
-	// this is calculated as rotations_per_sec = velocity/(2*pi*turning radius (diagonal diameter))
-	public static final Rotation2d MAX_ROTATIONS_PER_SEC =
-			Rotation2d.fromRotations(IS_COMP ? 0.8574 : 1.0724);
+	// this is calculated as rotations_per_sec = velocity/(2*pi*turning radius
+	// (diagonal diameter))
+	public static final Rotation2d MAX_ROTATIONS_PER_SEC = Rotation2d.fromRotations(IS_COMP ? 0.8574 : 1.0724);
 
 	// magic number found by trial and error (aka informal characterization)
 	private static final double ODOMETRY_ADJUSTMENT = 0.973748457;
 	// 4 inches * odemetry adjustment
-	private static final double WHEEL_DIAMETER_METERS =
-			IS_COMP ? 0.1016 * ODOMETRY_ADJUSTMENT : 0.1016;
+	private static final double WHEEL_DIAMETER_METERS = IS_COMP ? 0.1016 * ODOMETRY_ADJUSTMENT : 0.1016;
 	private static final double DRIVE_REDUCTION = IS_COMP ? 6.75 : 8.14;
-	// steer reduction is the conversion from rotations of motor to rotations of the wheel
+	// steer reduction is the conversion from rotations of motor to rotations of the
+	// wheel
 	// module rotation * STEER_REDUCTION = motor rotation
-	public static final double STEER_REDUCTION =
-			IS_COMP ? 150.0 / 7.0 : (32.0 / 15.0) * (60.0 / 10.0);
+	public static final double STEER_REDUCTION = IS_COMP ? 150.0 / 7.0 : (32.0 / 15.0) * (60.0 / 10.0);
 
 	private static final double TIP_F = 0.02;
 	private static final double TIP_P = 10;
 	private static final double TIP_TOLERANCE = 2.5;
 
-	private static final double DRIVE_VELOCITY_COEFFICIENT =
-			DRIVE_REDUCTION / (Math.PI * WHEEL_DIAMETER_METERS); // meters to motor rotations
+	private static final double DRIVE_VELOCITY_COEFFICIENT = DRIVE_REDUCTION / (Math.PI * WHEEL_DIAMETER_METERS); // meters
+																													// to
+																													// motor
+																													// rotations
 
 	// Balance controller is in degrees
 	private final PFFController<Double> balanceController;
 
 	private SwerveModuleState[] currentStates;
 
-	private final MotorController[] moduleDriveMotors =
-			IS_COMP
-					? new BrushlessSparkMaxController[] {
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_LEFT_DRIVE_MOTOR),
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_RIGHT_DRIVE_MOTOR),
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_LEFT_DRIVE_MOTOR),
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_RIGHT_DRIVE_MOTOR)
-					}
-					: new TalonFXController[] {
-						new TalonFXController(Hardware.DRIVEBASE_FRONT_LEFT_DRIVE_MOTOR),
-						new TalonFXController(Hardware.DRIVEBASE_FRONT_RIGHT_DRIVE_MOTOR),
-						new TalonFXController(Hardware.DRIVEBASE_BACK_LEFT_DRIVE_MOTOR),
-						new TalonFXController(Hardware.DRIVEBASE_BACK_RIGHT_DRIVE_MOTOR)
-					};
+	private final MotorController[] moduleDriveMotors = IS_COMP
+			? new BrushlessSparkMaxController[] {
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_LEFT_DRIVE_MOTOR),
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_RIGHT_DRIVE_MOTOR),
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_LEFT_DRIVE_MOTOR),
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_RIGHT_DRIVE_MOTOR)
+			}
+			: new TalonFXController[] {
+					new TalonFXController(Hardware.DRIVEBASE_FRONT_LEFT_DRIVE_MOTOR),
+					new TalonFXController(Hardware.DRIVEBASE_FRONT_RIGHT_DRIVE_MOTOR),
+					new TalonFXController(Hardware.DRIVEBASE_BACK_LEFT_DRIVE_MOTOR),
+					new TalonFXController(Hardware.DRIVEBASE_BACK_RIGHT_DRIVE_MOTOR)
+			};
 
-	private final MotorController[] moduleAngleMotors =
-			IS_COMP
-					? new BrushlessSparkMaxController[] {
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_LEFT_ANGLE_MOTOR),
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_RIGHT_ANGLE_MOTOR),
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_LEFT_ANGLE_MOTOR),
-						new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_RIGHT_ANGLE_MOTOR)
-					}
-					: new TalonFXController[] {
-						new TalonFXController(Hardware.DRIVEBASE_FRONT_LEFT_ANGLE_MOTOR),
-						new TalonFXController(Hardware.DRIVEBASE_FRONT_RIGHT_ANGLE_MOTOR),
-						new TalonFXController(Hardware.DRIVEBASE_BACK_LEFT_ANGLE_MOTOR),
-						new TalonFXController(Hardware.DRIVEBASE_BACK_RIGHT_ANGLE_MOTOR)
-					};
+	private final MotorController[] moduleAngleMotors = IS_COMP
+			? new BrushlessSparkMaxController[] {
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_LEFT_ANGLE_MOTOR),
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_FRONT_RIGHT_ANGLE_MOTOR),
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_LEFT_ANGLE_MOTOR),
+					new BrushlessSparkMaxController(Hardware.DRIVEBASE_BACK_RIGHT_ANGLE_MOTOR)
+			}
+			: new TalonFXController[] {
+					new TalonFXController(Hardware.DRIVEBASE_FRONT_LEFT_ANGLE_MOTOR),
+					new TalonFXController(Hardware.DRIVEBASE_FRONT_RIGHT_ANGLE_MOTOR),
+					new TalonFXController(Hardware.DRIVEBASE_BACK_LEFT_ANGLE_MOTOR),
+					new TalonFXController(Hardware.DRIVEBASE_BACK_RIGHT_ANGLE_MOTOR)
+			};
 
-	private final WPI_CANCoder[] moduleEncoders = {
-		new WPI_CANCoder(Hardware.DRIVEBASE_FRONT_LEFT_ENCODER_PORT),
-		new WPI_CANCoder(Hardware.DRIVEBASE_FRONT_RIGHT_ENCODER_PORT),
-		new WPI_CANCoder(Hardware.DRIVEBASE_BACK_LEFT_ENCODER_PORT),
-		new WPI_CANCoder(Hardware.DRIVEBASE_BACK_RIGHT_ENCODER_PORT)
+	// Phoenix 6 CANcoders (replaces Phoenix 5 WPI_CANCoder)
+	private final CANcoder[] moduleEncoders = {
+			new CANcoder(Hardware.DRIVEBASE_FRONT_LEFT_ENCODER_PORT),
+			new CANcoder(Hardware.DRIVEBASE_FRONT_RIGHT_ENCODER_PORT),
+			new CANcoder(Hardware.DRIVEBASE_BACK_LEFT_ENCODER_PORT),
+			new CANcoder(Hardware.DRIVEBASE_BACK_RIGHT_ENCODER_PORT)
 	};
 
-	private final Rotation2d[] moduleOffsets =
-			IS_COMP ? COMP_DRIVEBASE_ENCODER_OFFSETS : PRACTICE_DRIVEBASE_ENCODER_OFFSETS;
+	private final Rotation2d[] moduleOffsets = IS_COMP ? COMP_DRIVEBASE_ENCODER_OFFSETS
+			: PRACTICE_DRIVEBASE_ENCODER_OFFSETS;
 
 	// 2ft x 2ft for practice bot
-	private static final Translation2d[] moduleLocations =
-			IS_COMP
-					? new Translation2d[] {
-						new Translation2d(
-								Units.inchesToMeters(12.375), Units.inchesToMeters(10.375)), // front left
-						new Translation2d(
-								Units.inchesToMeters(12.375), Units.inchesToMeters(-10.375)), // front right
-						new Translation2d(
-								Units.inchesToMeters(-12.375), Units.inchesToMeters(10.375)), // back left
-						new Translation2d(
-								Units.inchesToMeters(-12.375), Units.inchesToMeters(-10.375)) // back right
-					}
-					: new Translation2d[] {
-						new Translation2d(Units.inchesToMeters(8.5), Units.inchesToMeters(8.5)), // front left
-						new Translation2d(Units.inchesToMeters(8.5), Units.inchesToMeters(-8.5)), // front right
-						new Translation2d(Units.inchesToMeters(-8.5), Units.inchesToMeters(8.5)), // back left
-						new Translation2d(Units.inchesToMeters(-8.5), Units.inchesToMeters(-8.5)) // back right
-					};
+	private static final Translation2d[] moduleLocations = IS_COMP
+			? new Translation2d[] {
+					new Translation2d(
+							Units.inchesToMeters(12.375), Units.inchesToMeters(10.375)), // front left
+					new Translation2d(
+							Units.inchesToMeters(12.375), Units.inchesToMeters(-10.375)), // front right
+					new Translation2d(
+							Units.inchesToMeters(-12.375), Units.inchesToMeters(10.375)), // back left
+					new Translation2d(
+							Units.inchesToMeters(-12.375), Units.inchesToMeters(-10.375)) // back right
+			}
+			: new Translation2d[] {
+					new Translation2d(Units.inchesToMeters(8.5), Units.inchesToMeters(8.5)), // front left
+					new Translation2d(Units.inchesToMeters(8.5), Units.inchesToMeters(-8.5)), // front right
+					new Translation2d(Units.inchesToMeters(-8.5), Units.inchesToMeters(8.5)), // back left
+					new Translation2d(Units.inchesToMeters(-8.5), Units.inchesToMeters(-8.5)) // back right
+			};
 
-	public static final SwerveDriveKinematics kinematics =
-			new SwerveDriveKinematics(
-					moduleLocations[0], moduleLocations[1], moduleLocations[2], moduleLocations[3]);
+	public static final SwerveDriveKinematics kinematics = new SwerveDriveKinematics(
+			moduleLocations[0], moduleLocations[1], moduleLocations[2], moduleLocations[3]);
 
 	private Gyroscope gyroscope;
 
@@ -222,22 +222,26 @@ public class DrivebaseSubsystem extends SubsystemBase {
 		gyroscope.startLogging();
 
 		poseEstimator = initialPoseEstimator;
-		drivebaseOnlyOdometry =
-				new SwerveDriveOdometry(kinematics, gyroscope.getRawYaw(), getModulePositions());
+		drivebaseOnlyOdometry = new SwerveDriveOdometry(kinematics, gyroscope.getRawYaw(), getModulePositions());
 
 		resetPose(new Pose2d(), gyroscope.getRawYaw());
 
-		balanceController =
-				PFFController.ofDouble(TIP_F, TIP_P)
-						.setTargetPosition(gyroscope.getRawRoll().getDegrees())
-						.setTargetPositionTolerance(TIP_TOLERANCE);
+		balanceController = PFFController.ofDouble(TIP_F, TIP_P)
+				.setTargetPosition(gyroscope.getRawRoll().getDegrees())
+				.setTargetPositionTolerance(TIP_TOLERANCE);
 
-		// configure encoders offsets
+		// configure encoders
+		// Phoenix 6 always initializes CANcoders to their absolute position, so
+		// SensorInitializationStrategy.BootToAbsolutePosition is no longer needed.
+		BaseStatusSignal[] absolutePositionSignals = new BaseStatusSignal[moduleEncoders.length];
 		for (int i = 0; i < moduleEncoders.length; i++) {
-			moduleEncoders[i].configFactoryDefault();
-			moduleEncoders[i].configSensorInitializationStrategy(
-					SensorInitializationStrategy.BootToAbsolutePosition);
+			// applying a blank configuration == the old configFactoryDefault()
+			moduleEncoders[i].getConfigurator().apply(new CANcoderConfiguration());
+			absolutePositionSignals[i] = moduleEncoders[i].getAbsolutePosition();
 		}
+		// Make sure we have real absolute readings before they're used to seed the
+		// steer motors
+		BaseStatusSignal.waitForAll(0.5, absolutePositionSignals);
 
 		// configure drive motors
 		for (int i = 0; i < moduleDriveMotors.length; i++) {
@@ -261,6 +265,7 @@ public class DrivebaseSubsystem extends SubsystemBase {
 		}
 
 		// configure angle motors
+		Rotation2d[] startingModuleAngles = getModuleAngles();
 		for (int i = 0; i < moduleAngleMotors.length; i++) {
 			MotorController steeringMotor = moduleAngleMotors[i];
 			steeringMotor.configFactoryDefault();
@@ -279,7 +284,7 @@ public class DrivebaseSubsystem extends SubsystemBase {
 
 			steeringMotor.useIntegratedEncoder();
 			steeringMotor.setIntegratedEncoderPosition(
-					getModuleAngles()[i].getRotations() * STEER_REDUCTION);
+					startingModuleAngles[i].getRotations() * STEER_REDUCTION);
 			steeringMotor.configureOptimization();
 
 			steeringMotor.setControlMode(MotorControlMode.POSITION);
@@ -303,9 +308,8 @@ public class DrivebaseSubsystem extends SubsystemBase {
 		ChassisSpeeds chassisSpeeds = new ChassisSpeeds(0, 0, 0);
 
 		if (fieldOriented) {
-			chassisSpeeds =
-					ChassisSpeeds.fromFieldRelativeSpeeds(
-							forward, -strafe, rotation.getRadians(), gyroscope.getAngle());
+			chassisSpeeds = ChassisSpeeds.fromFieldRelativeSpeeds(
+					forward, -strafe, rotation.getRadians(), gyroscope.getAngle());
 		} else {
 			chassisSpeeds = new ChassisSpeeds(forward, -strafe, rotation.getRadians());
 		}
@@ -332,12 +336,16 @@ public class DrivebaseSubsystem extends SubsystemBase {
 	public void drive(SwerveModuleState[] states) {
 		SwerveDriveKinematics.desaturateWheelSpeeds(states, MAX_DRIVE_SPEED_METERS_PER_SEC);
 
+		// read the encoders once per loop instead of once per module
+		Rotation2d[] moduleAngles = getModuleAngles();
 		for (int i = 0; i < states.length; i++) {
 			if (IS_COMP) {
-				states[i] = SwerveModuleState.optimize(states[i], getModuleAngles()[i]);
+				// The static SwerveModuleState.optimize(state, angle) was removed; the instance
+				// method optimizes the state in place.
+				states[i].optimize(moduleAngles[i]);
 			} else {
 				// this optimize assumes that PID loop is not continuous
-				states[i] = ModuleUtil.optimize(states[i], getModuleAngles()[i]);
+				states[i] = ModuleUtil.optimize(states[i], moduleAngles[i]);
 			}
 		}
 
@@ -389,7 +397,8 @@ public class DrivebaseSubsystem extends SubsystemBase {
 	}
 
 	/**
-	 * Array with modules with front left at [0], front right at [1], back left at [2], back right at
+	 * Array with modules with front left at [0], front right at [1], back left at
+	 * [2], back right at
 	 * [3]
 	 */
 	public SwerveModuleState[] getModuleStates(ChassisSpeeds speeds) {
@@ -400,11 +409,10 @@ public class DrivebaseSubsystem extends SubsystemBase {
 		SwerveModulePosition[] positions = new SwerveModulePosition[4];
 
 		for (int i = 0; i < moduleDriveMotors.length; i++) {
-			positions[i] =
-					new SwerveModulePosition(
-							moduleDriveMotors[i].getIntegratedEncoderPosition() / DRIVE_VELOCITY_COEFFICIENT,
-							Rotation2d.fromRotations(
-									moduleAngleMotors[i].getIntegratedEncoderPosition() / STEER_REDUCTION));
+			positions[i] = new SwerveModulePosition(
+					moduleDriveMotors[i].getIntegratedEncoderPosition() / DRIVE_VELOCITY_COEFFICIENT,
+					Rotation2d.fromRotations(
+							moduleAngleMotors[i].getIntegratedEncoderPosition() / STEER_REDUCTION));
 		}
 
 		return positions;
@@ -413,10 +421,14 @@ public class DrivebaseSubsystem extends SubsystemBase {
 	/** Returns the module angles using encoders */
 	public Rotation2d[] getModuleAngles() {
 		Rotation2d[] rotations = new Rotation2d[4];
-		for (int i = 0; i < moduleAngleMotors.length; i++) {
-			rotations[i] =
-					Rotation2d.fromDegrees(
-							(moduleEncoders[i].getAbsolutePosition() - moduleOffsets[i].getDegrees()));
+		for (int i = 0; i < moduleEncoders.length; i++) {
+			// Phoenix 6 reports rotations, and its default range is [-0.5, 0.5). Phoenix 5
+			// reported
+			// degrees in [0, 360), so wrap into [0, 1) to keep the exact old behavior.
+			double absoluteRotations = MathUtil.inputModulus(moduleEncoders[i].getAbsolutePosition().getValueAsDouble(),
+					0.0, 1.0);
+			// deliberately not wrapped after subtracting the offset (same as before)
+			rotations[i] = Rotation2d.fromRotations(absoluteRotations - moduleOffsets[i].getRotations());
 		}
 		return rotations;
 	}
@@ -430,17 +442,32 @@ public class DrivebaseSubsystem extends SubsystemBase {
 		return currentStates;
 	}
 
-	public double getVelocity() {
-		if (currentStates == null) {
-			return 0.0;
+	/**
+	 * Measured (not commanded) robot-relative chassis speeds, built from the actual
+	 * module
+	 * velocities and angles. Used by PathPlanner's AutoBuilder.
+	 */
+	public ChassisSpeeds getRobotRelativeSpeeds() {
+		Rotation2d[] moduleAngles = getModuleAngles();
+		SwerveModuleState[] measuredStates = new SwerveModuleState[4];
+		for (int i = 0; i < measuredStates.length; i++) {
+			measuredStates[i] = new SwerveModuleState(
+					moduleDriveMotors[i].getVelocity() / DRIVE_VELOCITY_COEFFICIENT, moduleAngles[i]);
 		}
-		return Math.sqrt(
-				Math.pow(kinematics.toChassisSpeeds(getCurrentStates()).vxMetersPerSecond, 2)
-						+ Math.pow(kinematics.toChassisSpeeds(getCurrentStates()).vyMetersPerSecond, 2));
+		return kinematics.toChassisSpeeds(measuredStates);
+	}
+
+	public double getVelocity() {
+		ChassisSpeeds speeds = getRobotRelativeSpeeds();
+
+		return Math.hypot(
+				speeds.vxMetersPerSecond,
+				speeds.vyMetersPerSecond);
 	}
 
 	/**
-	 * Resets the gyroscope's angle to 0 After this is called, the radio (on bonk) or the intake (on
+	 * Resets the gyroscope's angle to 0 After this is called, the radio (on bonk)
+	 * or the intake (on
 	 * comp) will be the robot's new global forward
 	 */
 	public void resetGyroAngle() {
@@ -539,69 +566,45 @@ public class DrivebaseSubsystem extends SubsystemBase {
 		networkTableInstance = NetworkTableInstance.getDefault();
 		networkTableDrivebase = networkTableInstance.getTable("Drivebase");
 
-		BooleanTopic useVisionMeasurementsTopic =
-				networkTableDrivebase.getBooleanTopic("Use vision measurements");
+		BooleanTopic useVisionMeasurementsTopic = networkTableDrivebase.getBooleanTopic("Use vision measurements");
 		useVisionMeasurementsTopic.setPersistent(true);
 		useVisionMeasurementsSubscriber = useVisionMeasurementsTopic.subscribe(false);
 		useVisionMeasurementsPublisher = useVisionMeasurementsTopic.publish();
 
-		frontLeftActualVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Front left actual velocity").publish();
-		frontRightActualVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Front right actual velocity").publish();
-		backLeftActualVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Back left actual velocity").publish();
-		backRightActualVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Back right actual velocity").publish();
+		frontLeftActualVelocityPublisher = networkTableDrivebase.getDoubleTopic("Front left actual velocity").publish();
+		frontRightActualVelocityPublisher = networkTableDrivebase.getDoubleTopic("Front right actual velocity")
+				.publish();
+		backLeftActualVelocityPublisher = networkTableDrivebase.getDoubleTopic("Back left actual velocity").publish();
+		backRightActualVelocityPublisher = networkTableDrivebase.getDoubleTopic("Back right actual velocity").publish();
 
-		frontLeftTargetVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Front left target velocity").publish();
-		frontRightTargetVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Front right target velocity").publish();
-		backLeftTargetVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Back left target velocity").publish();
-		backRightTargetVelocityPublisher =
-				networkTableDrivebase.getDoubleTopic("Back right target velocity").publish();
+		frontLeftTargetVelocityPublisher = networkTableDrivebase.getDoubleTopic("Front left target velocity").publish();
+		frontRightTargetVelocityPublisher = networkTableDrivebase.getDoubleTopic("Front right target velocity")
+				.publish();
+		backLeftTargetVelocityPublisher = networkTableDrivebase.getDoubleTopic("Back left target velocity").publish();
+		backRightTargetVelocityPublisher = networkTableDrivebase.getDoubleTopic("Back right target velocity").publish();
 
-		frontLeftPercentPublisher =
-				networkTableDrivebase.getDoubleTopic("Front left target percent").publish();
-		frontRightPercentPublisher =
-				networkTableDrivebase.getDoubleTopic("Front right target percent").publish();
-		backLeftPercentPublisher =
-				networkTableDrivebase.getDoubleTopic("Back left target percent").publish();
-		backRightPercentPublisher =
-				networkTableDrivebase.getDoubleTopic("Back right target percent").publish();
+		frontLeftPercentPublisher = networkTableDrivebase.getDoubleTopic("Front left target percent").publish();
+		frontRightPercentPublisher = networkTableDrivebase.getDoubleTopic("Front right target percent").publish();
+		backLeftPercentPublisher = networkTableDrivebase.getDoubleTopic("Back left target percent").publish();
+		backRightPercentPublisher = networkTableDrivebase.getDoubleTopic("Back right target percent").publish();
 
-		frontLeftCurrentPublisher =
-				networkTableDrivebase.getDoubleTopic("Front left target current").publish();
-		frontRightCurrentPublisher =
-				networkTableDrivebase.getDoubleTopic("Front right target current").publish();
-		backLeftCurrentPublisher =
-				networkTableDrivebase.getDoubleTopic("Back left target current").publish();
-		backRightCurrentPublisher =
-				networkTableDrivebase.getDoubleTopic("Back right target current").publish();
+		frontLeftCurrentPublisher = networkTableDrivebase.getDoubleTopic("Front left target current").publish();
+		frontRightCurrentPublisher = networkTableDrivebase.getDoubleTopic("Front right target current").publish();
+		backLeftCurrentPublisher = networkTableDrivebase.getDoubleTopic("Back left target current").publish();
+		backRightCurrentPublisher = networkTableDrivebase.getDoubleTopic("Back right target current").publish();
 
-		frontLeftActualAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Front left actual angle").publish();
-		frontRightActualAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Front right actual angle").publish();
-		backLeftActualAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Back left actual angle").publish();
-		backRightActualAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Back right actual angle").publish();
+		frontLeftActualAnglePublisher = networkTableDrivebase.getDoubleTopic("Front left actual angle").publish();
+		frontRightActualAnglePublisher = networkTableDrivebase.getDoubleTopic("Front right actual angle").publish();
+		backLeftActualAnglePublisher = networkTableDrivebase.getDoubleTopic("Back left actual angle").publish();
+		backRightActualAnglePublisher = networkTableDrivebase.getDoubleTopic("Back right actual angle").publish();
 
-		frontLeftTargetAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Front left target angle").publish();
-		frontRightTargetAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Front right target angle").publish();
-		backLeftTargetAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Back left target angle").publish();
-		backRightTargetAnglePublisher =
-				networkTableDrivebase.getDoubleTopic("Back right target angle").publish();
-		compTranslationalF =
-				networkTableDrivebase
-						.getDoubleTopic("Translational FF")
-						.subscribe(DEFAULT_COMP_TRANSLATIONAL_F);
+		frontLeftTargetAnglePublisher = networkTableDrivebase.getDoubleTopic("Front left target angle").publish();
+		frontRightTargetAnglePublisher = networkTableDrivebase.getDoubleTopic("Front right target angle").publish();
+		backLeftTargetAnglePublisher = networkTableDrivebase.getDoubleTopic("Back left target angle").publish();
+		backRightTargetAnglePublisher = networkTableDrivebase.getDoubleTopic("Back right target angle").publish();
+		compTranslationalF = networkTableDrivebase
+				.getDoubleTopic("Translational FF")
+				.subscribe(DEFAULT_COMP_TRANSLATIONAL_F);
 
 		// Set value once to make it show up in UIs
 		useVisionMeasurementsPublisher.set(false);

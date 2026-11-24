@@ -1,43 +1,66 @@
 package frc.team2412.robot.util.gyroscope;
 
-import com.ctre.phoenix.sensors.WPI_Pigeon2;
+import com.ctre.phoenix6.configs.Pigeon2FeaturesConfigs;
+import com.ctre.phoenix6.hardware.Pigeon2;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 
 public class Pigeon2Gyro extends Gyroscope {
-	private final WPI_Pigeon2 pigeon;
+	private final Pigeon2 pigeon;
 
 	public Pigeon2Gyro(int id) {
-		this.pigeon = new WPI_Pigeon2(id);
+		this.pigeon = new Pigeon2(id);
 	}
 
+	// Phoenix 6 getYaw()/getPitch()/getRoll() return a StatusSignal in degrees.
+	// Like the Phoenix 5
+	// version, yaw is continuous (it does not wrap at 360).
 	@Override
 	public Rotation2d getRawYaw() {
-		return Rotation2d.fromDegrees(this.pigeon.getYaw());
+		return Rotation2d.fromDegrees(this.pigeon.getYaw().getValueAsDouble());
 	}
 
 	@Override
 	public Rotation2d getRawPitch() {
-		return Rotation2d.fromDegrees(this.pigeon.getPitch());
+		return Rotation2d.fromDegrees(this.pigeon.getPitch().getValueAsDouble());
 	}
 
 	@Override
 	public Rotation2d getRawRoll() {
-		return Rotation2d.fromDegrees(this.pigeon.getRoll());
+		return Rotation2d.fromDegrees(this.pigeon.getRoll().getValueAsDouble());
 	}
 
 	@Override
 	public void startLogging() {
-		SmartDashboard.putData("Gyro", this.pigeon);
+		// The Phoenix 6 Pigeon2 isn't a Sendable (WPI_Pigeon2 was), so publish a small
+		// Gyro widget.
+		// WPILib's Gyro convention is clockwise-positive, so the sign is flipped from
+		// yaw.
+		SmartDashboard.putData(
+				"Gyro",
+				builder -> {
+					builder.setSmartDashboardType("Gyro");
+					builder.addDoubleProperty("Value", () -> -getRawYaw().getDegrees(), null);
+				});
 	}
 
 	@Override
 	public void enableNoMotionCalibration() {
-		pigeon.configDisableNoMotionCalibration(false);
+		setDisableNoMotionCalibration(false);
 	}
 
 	@Override
 	public void disableNoMotionCalibration() {
-		pigeon.configDisableNoMotionCalibration(true);
+		setDisableNoMotionCalibration(true);
+	}
+
+	private void setDisableNoMotionCalibration(boolean disabled) {
+		// Applying only the features config leaves the rest of the Pigeon's
+		// configuration alone.
+		// Note: apply() blocks for up to its timeout (default 100 ms), which is fine
+		// here.
+		pigeon
+				.getConfigurator()
+				.apply(new Pigeon2FeaturesConfigs().withDisableNoMotionCalibration(disabled));
 	}
 }

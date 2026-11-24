@@ -5,21 +5,21 @@ import static frc.team2412.robot.Hardware.INTAKE_MOTOR_1;
 import static frc.team2412.robot.Hardware.INTAKE_MOTOR_2;
 import static frc.team2412.robot.subsystems.IntakeSubsystem.IntakeConstants.*;
 
-import com.revrobotics.CANSparkMax;
-import com.revrobotics.CANSparkMax.IdleMode;
-import com.revrobotics.CANSparkMaxLowLevel.MotorType;
+import com.revrobotics.PersistMode;
+import com.revrobotics.ResetMode;
+import com.revrobotics.spark.SparkLowLevel.MotorType;
+import com.revrobotics.spark.SparkMax;
+import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
+import com.revrobotics.spark.config.SparkMaxConfig;
 import edu.wpi.first.networktables.DoublePublisher;
-import edu.wpi.first.networktables.GenericEntry;
 import edu.wpi.first.networktables.NetworkTable;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.networktables.StringPublisher;
 import edu.wpi.first.wpilibj.AnalogInput;
-import edu.wpi.first.wpilibj.shuffleboard.BuiltInWidgets;
-import edu.wpi.first.wpilibj.shuffleboard.Shuffleboard;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
+import edu.wpi.first.wpilibj.util.Color8Bit;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.team2412.robot.subsystems.IntakeSubsystem.IntakeConstants.GamePieceType;
-import java.awt.Color;
-import java.util.Map;
 
 public class IntakeSubsystem extends SubsystemBase {
 	// CONSTANTS
@@ -36,23 +36,19 @@ public class IntakeSubsystem extends SubsystemBase {
 
 		// enums
 		public static enum GamePieceType {
-			CUBE(
-					new Color(64, 108, 81),
-					LED_PURPLE,
-					9), // first color is from the color sensor (desaturated green), second is more true to
-			// color
-			CONE(
-					new Color(84, 127, 42),
-					LED_YELLOW,
-					7.05), // first color is from the color sensor (desaturated green), second is more true to
-			// color
-			NONE(new Color(0, 0, 0), 0, 8.55); // black
+			// first color is from the color sensor (desaturated green), second is more true
+			// to color
+			CUBE(new Color8Bit(64, 108, 81), LED_PURPLE, 9),
+			CONE(new Color8Bit(84, 127, 42), LED_YELLOW, 7.05),
+			NONE(new Color8Bit(0, 0, 0), 0, 8.55); // black
 
-			public final Color color;
+			// WPILib's Color8Bit replaces java.awt.Color (red/green/blue are public int
+			// fields)
+			public final Color8Bit color;
 			public final double ledColor;
 			public final double distanceFromSensor;
 
-			GamePieceType(Color color, double ledColor, double distanceFromSensor) {
+			GamePieceType(Color8Bit color, double ledColor, double distanceFromSensor) {
 				this.color = color;
 				this.ledColor = ledColor;
 				this.distanceFromSensor = distanceFromSensor;
@@ -70,38 +66,33 @@ public class IntakeSubsystem extends SubsystemBase {
 	DoublePublisher currentSpeedPublisher;
 
 	// HARDWARE
-	private final CANSparkMax motor1;
-	private final CANSparkMax motor2;
+	private final SparkMax motor1;
+	private final SparkMax motor2;
 	// private final ColorSensorV3 colorSensor;
 	private final AnalogInput distanceSensor;
 
-	// Shuffle Board
+	// Dashboard keys (replaces Shuffleboard entries)
+	private static final String NOT_MOVING_KEY = "Intake/Not Moving";
+	private static final String INTAKE_SPEED_KEY = "Intake/Intake In Speed";
 
-	private static GenericEntry intakeNotMovingEntry =
-			Shuffleboard.getTab("Intake").addPersistent("Not Moving", true).withSize(4, 1).getEntry();
-
-	private static GenericEntry intakeSpeedEntry =
-			Shuffleboard.getTab("Intake")
-					.addPersistent("Intake In Speed", INTAKE_IN_SPEED)
-					.withSize(4, 1)
-					.withWidget(BuiltInWidgets.kNumberSlider)
-					.withProperties(Map.of("Min", 0, "Max", 1))
-					.getEntry();
-
-	private static GenericEntry distanceSensorEntry =
-			Shuffleboard.getTab("Intake")
-					.addPersistent("Distance Sensor Value", 0)
-					.withSize(1, 1)
-					.getEntry();
 	// CONSTRUCTOR
 	public IntakeSubsystem() {
-		motor1 = new CANSparkMax(INTAKE_MOTOR_1, MotorType.kBrushless);
-		motor2 = new CANSparkMax(INTAKE_MOTOR_2, MotorType.kBrushless);
+		motor1 = new SparkMax(INTAKE_MOTOR_1, MotorType.kBrushless);
+		motor2 = new SparkMax(INTAKE_MOTOR_2, MotorType.kBrushless);
 
 		resetMotors();
 
 		// colorSensor = new ColorSensorV3(Port.kOnboard);
 		distanceSensor = new AnalogInput(INTAKE_DISTANCE_SENSOR);
+
+		// Dashboard (persistent so the intake speed survives restarts, like
+		// addPersistent did).
+		// setDefault* doesn't overwrite a value that was already restored from the
+		// saved file.
+		SmartDashboard.setDefaultBoolean(NOT_MOVING_KEY, true);
+		SmartDashboard.setPersistent(NOT_MOVING_KEY);
+		SmartDashboard.setDefaultNumber(INTAKE_SPEED_KEY, INTAKE_IN_SPEED);
+		SmartDashboard.setPersistent(INTAKE_SPEED_KEY);
 
 		// Network Tables
 		NTInstance = NetworkTableInstance.getDefault();
@@ -122,22 +113,17 @@ public class IntakeSubsystem extends SubsystemBase {
 	// METHODS
 
 	public void resetMotors() {
+		SparkMaxConfig config = new SparkMaxConfig();
+		config
+				.idleMode(IdleMode.kBrake)
+				// need cause motors run opposite direciton.
+				.inverted(true)
+				.smartCurrentLimit(20);
 
-		motor1.restoreFactoryDefaults();
-		motor2.restoreFactoryDefaults();
-
-		motor1.setIdleMode(IdleMode.kBrake);
-		motor2.setIdleMode(IdleMode.kBrake);
-
-		// need cause motors run opposite direciton.
-		motor1.setInverted(true);
-		motor2.setInverted(true);
-
-		motor1.setSmartCurrentLimit(20);
-		motor2.setSmartCurrentLimit(20);
-
-		motor1.burnFlash();
-		motor2.burnFlash();
+		// ResetMode.kResetSafeParameters replaces restoreFactoryDefaults(),
+		// PersistMode.kPersistParameters replaces burnFlash()
+		motor1.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+		motor2.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
 	}
 
 	/**
@@ -156,10 +142,12 @@ public class IntakeSubsystem extends SubsystemBase {
 	}
 
 	/**
-	 * Decides a speed to use based on whether not there is an object inside intake to hold. Used for
+	 * Decides a speed to use based on whether not there is an object inside intake
+	 * to hold. Used for
 	 * IntakeDefaultCommand.
 	 *
-	 * @return Motor holding speed if there is an object to keep secure, otherwise 0.
+	 * @return Motor holding speed if there is an object to keep secure, otherwise
+	 *         0.
 	 */
 	public double getHoldSpeed() {
 		return (!hasObject() ? 0 : INTAKE_HOLD_SPEED);
@@ -167,7 +155,7 @@ public class IntakeSubsystem extends SubsystemBase {
 
 	/** Runs the motors inwards */
 	public void intakeIn() {
-		setSpeed(intakeSpeedEntry.getDouble(INTAKE_IN_SPEED));
+		setSpeed(SmartDashboard.getNumber(INTAKE_SPEED_KEY, INTAKE_IN_SPEED));
 	}
 
 	/** Runs the motors outwards */
@@ -186,42 +174,47 @@ public class IntakeSubsystem extends SubsystemBase {
 	}
 
 	/**
-	 * Compares the current color sensor value to color values corresponding to game pieces in order
+	 * Compares the current color sensor value to color values corresponding to game
+	 * pieces in order
 	 * to detect what is being intaked.
 	 *
 	 * @return The game piece detected.
 	 */
 	public GamePieceType detectType() {
-		// 	if (colorSensorEquals(CUBE.color)) {
-		// 		return GamePieceType.CUBE;
-		// 	} else if (colorSensorEquals(CONE.color)) {
-		// 		return GamePieceType.CONE;
-		// 	}
+		// if (colorSensorEquals(CUBE.color)) {
+		// return GamePieceType.CUBE;
+		// } else if (colorSensorEquals(CONE.color)) {
+		// return GamePieceType.CONE;
+		// }
 		return GamePieceType.NONE;
 	}
 
 	/**
-	 * Compares the current color sensor value to the color specified as a parameter.
+	 * Compares the current color sensor value to the color specified as a
+	 * parameter.
 	 *
 	 * @param color Color to compare the color sensor value to.
 	 * @return Whether or not the color sensors value matches the color target.
 	 */
-	public boolean colorSensorEquals(Color color) {
-		// 	// r
-		// 	if (colorSensor.getRed() <= (color.getRed() + INTAKE_COLOR_THRESHOLD)
-		// 			&& colorSensor.getRed() >= (color.getRed() - INTAKE_COLOR_THRESHOLD)) {
-		// 		// g
-		// 		if (colorSensor.getGreen() <= (color.getGreen() + INTAKE_COLOR_THRESHOLD)
-		// 				&& colorSensor.getGreen() >= (color.getGreen() - INTAKE_COLOR_THRESHOLD)) {
-		// 			// b
-		// 			if (colorSensor.getBlue() <= (color.getBlue() + INTAKE_COLOR_THRESHOLD)
-		// 					&& colorSensor.getBlue() >= (color.getBlue() - INTAKE_COLOR_THRESHOLD)) {
-		// 				return true;
-		// 			}
-		// 		}
-		// 	}
+	public boolean colorSensorEquals(Color8Bit color) {
+		// NOTE: Color8Bit uses fields (color.red / color.green / color.blue), not
+		// getRed() etc.
+		// // r
+		// if (colorSensor.getRed() <= (color.red + INTAKE_COLOR_THRESHOLD)
+		// && colorSensor.getRed() >= (color.red - INTAKE_COLOR_THRESHOLD)) {
+		// // g
+		// if (colorSensor.getGreen() <= (color.green + INTAKE_COLOR_THRESHOLD)
+		// && colorSensor.getGreen() >= (color.green - INTAKE_COLOR_THRESHOLD)) {
+		// // b
+		// if (colorSensor.getBlue() <= (color.blue + INTAKE_COLOR_THRESHOLD)
+		// && colorSensor.getBlue() >= (color.blue - INTAKE_COLOR_THRESHOLD)) {
+		// return true;
+		// }
+		// }
+		// }
 		return false;
 	}
+
 	/**
 	 * Checks whether or not the game piece is secured.
 	 *
@@ -229,8 +222,8 @@ public class IntakeSubsystem extends SubsystemBase {
 	 */
 	public boolean isSecured() {
 		// return (getDistance() < GamePieceType.CONE.distanceFromSensor
-		// 		|| (detectType() == GamePieceType.CUBE
-		// 				&& getDistance() < GamePieceType.CUBE.distanceFromSensor));
+		// || (detectType() == GamePieceType.CUBE
+		// && getDistance() < GamePieceType.CUBE.distanceFromSensor));
 
 		return (getDistance() <= GamePieceType.NONE.distanceFromSensor);
 	}
@@ -245,8 +238,10 @@ public class IntakeSubsystem extends SubsystemBase {
 		return Math.pow(distanceSensor.getAverageVoltage(), -1.2045)
 				* 27.726; // gets approximately the correct values for both game pieces
 	}
+
 	/**
-	 * Checks whether or not the game piece is inside intake. Used for knowing when to stop outtaking.
+	 * Checks whether or not the game piece is inside intake. Used for knowing when
+	 * to stop outtaking.
 	 *
 	 * @return True if piece is inside intake, false if not.
 	 */
@@ -257,7 +252,8 @@ public class IntakeSubsystem extends SubsystemBase {
 
 	// TODO: good? test? need for driveteam.
 	/**
-	 * Checks whether or not intake has secured game piece based off speed, if within a small speed
+	 * Checks whether or not intake has secured game piece based off speed, if
+	 * within a small speed
 	 * threshold, returns true. Otherwise false.
 	 *
 	 * @return Whether or not gamepiece is about secured
@@ -273,7 +269,7 @@ public class IntakeSubsystem extends SubsystemBase {
 		// distancePublisher.set(getDistance());
 		currentSpeedPublisher.set(getSpeed());
 
-		intakeNotMovingEntry.setBoolean(isSpeedNearStopped());
-		// distanceSensorEntry.setDouble(getDistance());
+		SmartDashboard.putBoolean(NOT_MOVING_KEY, isSpeedNearStopped());
+		// SmartDashboard.putNumber("Intake/Distance Sensor Value", getDistance());
 	}
 }

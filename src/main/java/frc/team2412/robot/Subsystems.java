@@ -23,10 +23,10 @@ public class Subsystems {
 		public static final boolean DRIVEBASE_ENABLED = true;
 		public static final boolean ARM_ENABLED = IS_COMP && true;
 		public static final boolean INTAKE_ENABLED = IS_COMP && true;
-		public static final boolean VISION_ENABLED = true;
+		public static final boolean VISION_ENABLED = false;
 		public static final boolean LED_ENABLED = IS_COMP && true;
 		public static final boolean ARM_LED_ENABLED = IS_COMP && true;
-		public static final boolean DRIVER_VIS_ENABLED = true;
+		public static final boolean DRIVER_VIS_ENABLED = false;
 	}
 
 	public DrivebaseSubsystem drivebaseSubsystem;
@@ -45,9 +45,8 @@ public class Subsystems {
 			pseudoPositions[pseudoPosition] = defaultPosition;
 		}
 
-		poseEstimator =
-				new SwerveDrivePoseEstimator(
-						DrivebaseSubsystem.kinematics, new Rotation2d(), pseudoPositions, new Pose2d());
+		poseEstimator = new SwerveDrivePoseEstimator(
+				DrivebaseSubsystem.kinematics, new Rotation2d(), pseudoPositions, new Pose2d());
 		Field2d field = Robot.getInstance().field;
 
 		if (DRIVEBASE_ENABLED) {
@@ -61,8 +60,8 @@ public class Subsystems {
 				DriverStation.reportWarning("No driver vision camera connected!", false);
 			} else {
 				System.out.println("Starting automatic capture");
-				UsbCamera driverVisionCamera =
-						CameraServer.startAutomaticCapture("Driver vision", Hardware.DRIVER_VISION_PATH);
+				UsbCamera driverVisionCamera = CameraServer.startAutomaticCapture("Driver vision",
+						Hardware.DRIVER_VISION_PATH);
 				var camInfo = driverVisionCamera.getInfo();
 				System.out.println(
 						"Connecting to "
@@ -72,7 +71,8 @@ public class Subsystems {
 								+ " on path "
 								+ camInfo.path);
 				// Available resolutions:
-				// 640x480, 160x120, 176x144, 320x180, 320x240, 352x288, 424x240, 480x270, 640x360, 800x448
+				// 640x480, 160x120, 176x144, 320x180, 320x240, 352x288, 424x240, 480x270,
+				// 640x360, 800x448
 				// < 30 YUYV FPS:
 				// 800x600, 848x480, 960x540, 1024x576, 1280x720, 1600x896, 1920x1080
 				// YUYV only:

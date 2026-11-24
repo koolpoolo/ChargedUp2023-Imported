@@ -1,25 +1,25 @@
 package frc.team2412.robot;
 
-import com.pathplanner.lib.auto.PIDConstants;
-import com.pathplanner.lib.auto.SwerveAutoBuilder;
-import com.pathplanner.lib.server.PathPlannerServer;
+import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.config.PIDConstants;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.controllers.PPHolonomicDriveController;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.wpilibj.*;
+import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import edu.wpi.first.wpilibj.PowerDistribution.ModuleType;
 import edu.wpi.first.wpilibj.livewindow.LiveWindow;
-import edu.wpi.first.wpilibj.shuffleboard.Shuffleboard;
 import edu.wpi.first.wpilibj.smartdashboard.Field2d;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frc.team2412.robot.commands.intake.IntakeDefaultCommand;
 import frc.team2412.robot.sim.PhysicsSim;
 import frc.team2412.robot.util.MACAddress;
 import frc.team2412.robot.util.auto.AutonomousChooser;
+import frc.team2412.robot.util.auto.AutonomousTrajectories;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.HashMap;
 import java.util.Optional;
 
 public class Robot extends TimedRobot {
@@ -32,7 +32,8 @@ public class Robot extends TimedRobot {
 	}
 
 	public static Robot getInstance() {
-		if (instance == null) instance = new Robot();
+		if (instance == null)
+			instance = new Robot();
 		return instance;
 	}
 
@@ -63,8 +64,10 @@ public class Robot extends TimedRobot {
 	public static final MACAddress PRACTICE_ADDRESS = MACAddress.of(0x28, 0x40, 0x82);
 
 	private static RobotType getTypeFromAddress() {
-		if (PRACTICE_ADDRESS.exists()) return RobotType.DRIVEBASE;
-		else return RobotType.COMPETITION;
+		if (PRACTICE_ADDRESS.exists())
+			return RobotType.DRIVEBASE;
+		else
+			return RobotType.COMPETITION;
 	}
 
 	@Override
@@ -74,14 +77,20 @@ public class Robot extends TimedRobot {
 
 		subsystems = new Subsystems();
 		controls = new Controls(subsystems);
+
+		// PathPlanner's NamedCommands and AutoBuilder must be set up BEFORE any autos
+		// are built, so do
+		// this before creating the AutonomousChooser.
+		AutonomousTrajectories.registerNamedCommands();
+		configureAutoBuilder();
 		autonomousChooser = new AutonomousChooser();
 
 		if (subsystems.drivebaseSubsystem != null) {
 			subsystems.drivebaseSubsystem.enableNoMotionCalibration();
 		}
 
-		Shuffleboard.startRecording();
-
+		// Shuffleboard recording was removed; DataLogManager already records
+		// NetworkTables.
 		if (RobotBase.isReal()) {
 			DataLogManager.start();
 			DriverStation.startDataLog(DataLogManager.getLog(), true);
@@ -105,7 +114,8 @@ public class Robot extends TimedRobot {
 		SmartDashboard.putData(subsystems.visionSubsystem);
 		DriverStation.silenceJoystickConnectionWarning(true);
 
-		PathPlannerServer.startServer(5811);
+		// PathPlannerServer was removed; PathPlanner now talks to the robot over
+		// NetworkTables.
 
 		logRobotInfo();
 	}
@@ -119,40 +129,47 @@ public class Robot extends TimedRobot {
 		}
 	}
 
-	public SwerveAutoBuilder getAutoBuilder(HashMap<String, Command> eventMap) {
-		if (subsystems.drivebaseSubsystem != null) {
-			return new SwerveAutoBuilder(
+	/**
+	 * Replaces the old getAutoBuilder(eventMap)/SwerveAutoBuilder. Configures
+	 * PathPlanner's global
+	 * AutoBuilder once; afterwards use AutoBuilder.buildAuto("name") /
+	 * PathPlannerAuto, and register
+	 * event-map entries with NamedCommands.registerCommand("name", command).
+	 */
+	private void configureAutoBuilder() {
+		if (subsystems.drivebaseSubsystem == null) {
+			return;
+		}
+
+		try {
+			// Robot mass, MOI, module/wheel info etc. come from the PathPlanner GUI
+			// settings
+			// (deploy/pathplanner/settings.json). Open the project in the 2026 PathPlanner
+			// app to set it.
+			RobotConfig config = RobotConfig.fromGUISettings();
+
+			AutoBuilder.configure(
 					subsystems.drivebaseSubsystem::getPose, // Pose2d supplier
-					subsystems.drivebaseSubsystem
-							::resetPose, // Pose2d consumer, used to reset odometry at the beginning of
-					// auto
-					subsystems.drivebaseSubsystem.getKinematics(), // SwerveDriveKinematics
-					new PIDConstants(
-							5.0, 0.0,
-							0.0), // PID constants to correct for translation error (used to create the X and
-					// Y
-					// PID controllers)
-					new PIDConstants(
-							3.0, 0.0,
-							0.0), // PID constants to correct for rotation error (used to create the rotation
-					// controller)
-					subsystems.drivebaseSubsystem
-							::drive, // Module states consumer used to output to the drive subsystem
-					eventMap,
-					true, // Should the path be automatically mirrored depending on alliance color.
-					// Optional, defaults to true
-					subsystems
-							.drivebaseSubsystem // The drive subsystem. Used to properly set the requirements
-					// of
-					// path following commands
-					);
-		} else {
-			return null;
+					subsystems.drivebaseSubsystem::resetPose, // reset odometry at the start of auto
+					subsystems.drivebaseSubsystem::getRobotRelativeSpeeds, // measured robot-relative speeds
+					(speeds, feedforwards) -> subsystems.drivebaseSubsystem.drive(speeds),
+					new PPHolonomicDriveController(
+							new PIDConstants(5.0, 0.0, 0.0), // translation error
+							new PIDConstants(3.0, 0.0, 0.0)), // rotation error
+					config,
+					// Mirror paths for the red alliance (same as the old "true" flag)
+					() -> DriverStation.getAlliance().map(a -> a == Alliance.Red).orElse(false),
+					subsystems.drivebaseSubsystem // path-following commands require the drivebase
+			);
+		} catch (Exception e) {
+			DriverStation.reportError(
+					"Failed to configure PathPlanner AutoBuilder: " + e.getMessage(), e.getStackTrace());
 		}
 	}
 
 	@Override
-	public void testInit() {}
+	public void testInit() {
+	}
 
 	@Override
 	public void robotPeriodic() {
@@ -161,25 +178,27 @@ public class Robot extends TimedRobot {
 
 	@Override
 	public void autonomousInit() {
-		Shuffleboard.startRecording();
 		if (subsystems.armSubsystem != null) {
 			// if manual arm control is enabled in auto, the arm will never move
 			subsystems.armSubsystem.setManualOverride(false);
 		}
 		if (subsystems.intakeSubsystem != null) {
-			new IntakeDefaultCommand(subsystems.intakeSubsystem).schedule();
+			// Command.schedule() is deprecated in 2026
+			CommandScheduler.getInstance()
+					.schedule(new IntakeDefaultCommand(subsystems.intakeSubsystem));
 		}
 		if (subsystems.drivebaseSubsystem != null) {
 			subsystems.drivebaseSubsystem.setUseVisionMeasurements(false);
 			// TODO: change this to not be hardcoded
 			subsystems.drivebaseSubsystem.resetGyroAngleWithOrientation(Rotation2d.fromDegrees(180));
-			autonomousChooser.getAuto().schedule();
+			CommandScheduler.getInstance().schedule(autonomousChooser.getAuto());
 			subsystems.drivebaseSubsystem.disableNoMotionCalibration();
 		}
 		if (subsystems.armLedSubsystem != null) {
 			subsystems.armLedSubsystem.setLEDAutonomous();
 		}
 		if (subsystems.visionSubsystem != null) {
+			// NOTE: DriverStation.getAlliance() returns Optional<Alliance> now
 			subsystems.visionSubsystem.setAlliance(DriverStation.getAlliance());
 		}
 		// Checks if FMS is attatched and enables joystick warning if true
@@ -188,8 +207,6 @@ public class Robot extends TimedRobot {
 
 	@Override
 	public void teleopInit() {
-		Shuffleboard.startRecording();
-
 		if (subsystems.armLedSubsystem != null) {
 			subsystems.armLedSubsystem.setLEDAlliance();
 		}
@@ -204,7 +221,9 @@ public class Robot extends TimedRobot {
 	@Override
 	public void autonomousExit() {
 		CommandScheduler.getInstance().cancelAll();
-		subsystems.drivebaseSubsystem.stopAllMotors();
+		if (subsystems.drivebaseSubsystem != null) {
+			subsystems.drivebaseSubsystem.stopAllMotors();
+		}
 	}
 
 	@Override
@@ -249,7 +268,6 @@ public class Robot extends TimedRobot {
 
 	@Override
 	public void disabledInit() {
-		Shuffleboard.stopRecording();
 		if (subsystems.armSubsystem != null) {
 			wasArmButtonPressed = subsystems.armSubsystem.isIdleModeTogglePressed();
 		}

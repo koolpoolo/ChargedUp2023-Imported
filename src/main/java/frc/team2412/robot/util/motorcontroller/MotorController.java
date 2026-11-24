@@ -1,25 +1,26 @@
 package frc.team2412.robot.util.motorcontroller;
 
-import com.ctre.phoenix.motorcontrol.ControlMode;
-import com.ctre.phoenix.motorcontrol.NeutralMode;
-import com.revrobotics.CANSparkMax.ControlType;
-import com.revrobotics.CANSparkMax.IdleMode;
+import com.ctre.phoenix6.signals.ControlModeValue;
+import com.ctre.phoenix6.signals.NeutralModeValue;
+import com.revrobotics.spark.SparkBase.ControlType;
+import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
+
 import frc.team2412.robot.sim.PhysicsSim;
 
 public abstract class MotorController {
 	public enum MotorNeutralMode {
-		COAST(NeutralMode.Coast, IdleMode.kCoast),
-		BRAKE(NeutralMode.Brake, IdleMode.kBrake);
+		COAST(NeutralModeValue.Coast, IdleMode.kCoast),
+		BRAKE(NeutralModeValue.Brake, IdleMode.kBrake);
 
-		private final NeutralMode ctre;
+		private final NeutralModeValue ctre;
 		private final IdleMode rev;
 
-		MotorNeutralMode(NeutralMode ctre, IdleMode rev) {
+		MotorNeutralMode(NeutralModeValue ctre, IdleMode rev) {
 			this.ctre = ctre;
 			this.rev = rev;
 		}
 
-		public NeutralMode getCTRE() {
+		public NeutralModeValue getCTRE() {
 			return ctre;
 		}
 
@@ -29,21 +30,22 @@ public abstract class MotorController {
 	}
 
 	public enum MotorControlMode {
-		POSITION(ControlMode.Position, ControlType.kPosition),
-		VELOCITY(ControlMode.Velocity, ControlType.kVelocity),
-		// CTRE does not have a voltage control mode, we just set it with motor.setVoltage()
+		POSITION(ControlModeValue.PositionVoltage, ControlType.kPosition),
+		VELOCITY(ControlModeValue.VelocityVoltage, ControlType.kVelocity),
+		// CTRE does not have a voltage control mode, we just set it with
+		// motor.setVoltage()
 		VOLTAGE(null, ControlType.kVoltage),
-		PERCENT(ControlMode.PercentOutput, ControlType.kDutyCycle);
+		PERCENT(ControlModeValue.DutyCycleOut, ControlType.kDutyCycle);
 
-		private final ControlMode ctre;
+		private final ControlModeValue ctre;
 		private final ControlType rev;
 
-		MotorControlMode(ControlMode ctre, ControlType rev) {
+		MotorControlMode(ControlModeValue ctre, ControlType rev) {
 			this.ctre = ctre;
 			this.rev = rev;
 		}
 
-		public ControlMode getCTRE() {
+		public ControlModeValue getCTRE() {
 			return ctre;
 		}
 
@@ -58,10 +60,16 @@ public abstract class MotorController {
 
 	public abstract void setPIDF(double P, double I, double D, double F);
 
-	/** Units: rotations for position or velocity, voltage for voltage, percent for percent */
+	/**
+	 * Units: rotations for position or velocity, voltage for voltage, percent for
+	 * percent
+	 */
 	public abstract void set(double setpoint);
 
-	/** Units: rotations for position or velocity, voltage for voltage, percent for percent */
+	/**
+	 * Units: rotations for position or velocity, voltage for voltage, percent for
+	 * percent
+	 */
 	public abstract void set(double setpoint, MotorControlMode mode);
 
 	public abstract void stop();

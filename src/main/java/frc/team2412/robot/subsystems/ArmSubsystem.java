@@ -1,11 +1,13 @@
 package frc.team2412.robot.subsystems;
 
 import static frc.team2412.robot.Hardware.*;
+import static frc.team2412.robot.sim.SparkMaxSimProfile.SparkMaxConstants.*;
 import static frc.team2412.robot.subsystems.ArmSubsystem.ArmConstants.*;
 
 import com.revrobotics.PersistMode;
 import com.revrobotics.ResetMode;
 import com.revrobotics.spark.ClosedLoopSlot;
+import com.revrobotics.spark.FeedbackSensor;
 import com.revrobotics.spark.SparkAbsoluteEncoder;
 import com.revrobotics.spark.SparkBase.ControlType;
 import com.revrobotics.spark.SparkClosedLoopController;
@@ -17,6 +19,7 @@ import com.revrobotics.spark.config.SparkMaxConfig;
 import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.controller.ArmFeedforward;
 import edu.wpi.first.math.controller.ProfiledPIDController;
+import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.trajectory.TrapezoidProfile.Constraints;
 import edu.wpi.first.networktables.BooleanPublisher;
 import edu.wpi.first.networktables.DoublePublisher;
@@ -28,6 +31,8 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.team2412.robot.Robot;
 import frc.team2412.robot.sim.PhysicsSim;
+import frc.team2412.robot.subsystems.ArmSubsystem.ArmConstants.PositionType;
+
 import java.util.function.DoubleSupplier;
 
 public class ArmSubsystem extends SubsystemBase {
@@ -354,15 +359,11 @@ public class ArmSubsystem extends SubsystemBase {
 	}
 
 	public void simInit(PhysicsSim sim) {
-		// TODO: The old PhysicsSim/SparkMaxSimProfile took CANSparkMax, which no longer
-		// exists.
-		// REVLib's built-in simulation replaces it, e.g.:
-		//
-		// SparkMaxSim armSim = new SparkMaxSim(armMotor1, DCMotor.getNEO(1));
-		// SparkMaxSim wristSim = new SparkMaxSim(wristMotor, DCMotor.getNEO(1));
-		//
-		// and then update them (setMotorCurrent / iterate) from your
-		// simulationPeriodic().
+		DCMotor neo = DCMotor.getNEO(1);
+
+		sim.addSparkMax(armMotor1, neo);
+		sim.addSparkMax(armMotor2, neo);
+		sim.addSparkMax(wristMotor, neo);
 	}
 
 	/**
