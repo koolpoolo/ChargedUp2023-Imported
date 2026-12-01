@@ -197,7 +197,7 @@ public class BrushlessSparkMaxController extends MotorController {
 	@Override
 	public double getVelocity() {
 		// Convert RPM to rotations per second.
-		return motor.getAbsoluteEncoder().getVelocity() / 60.0;
+		return motor.getEncoder().getVelocity() / 60.0;
 	}
 
 	@Override
