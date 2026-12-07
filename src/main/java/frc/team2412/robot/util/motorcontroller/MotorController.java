@@ -74,6 +74,12 @@ public abstract class MotorController {
 
 	public abstract void stop();
 
+	public void simulationInit(double inertiaKgM2) {
+	}
+
+	public void simulationUpdate(double dt) {
+	}
+
 	/** Units: rotations */
 	public abstract void setIntegratedEncoderPosition(double position);
 

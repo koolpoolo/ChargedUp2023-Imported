@@ -14,6 +14,8 @@ import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import frc.team2412.robot.commands.intake.IntakeDefaultCommand;
 import frc.team2412.robot.sim.PhysicsSim;
+import frc.team2412.robot.util.DriveStateNtLogger;
+import frc.team2412.robot.util.DriveStateSignalLogger;
 import frc.team2412.robot.util.MACAddress;
 import frc.team2412.robot.util.auto.AutonomousChooser;
 import frc.team2412.robot.util.auto.AutonomousTrajectories;
@@ -45,11 +47,14 @@ public class Robot extends TimedRobot {
 	private final RobotType robotType;
 	public final Field2d field = new Field2d();
 	public AutonomousChooser autonomousChooser;
+	private DriveStateNtLogger driveBaseSim;
+	private DriveStateSignalLogger logger;
 
 	protected Robot(RobotType type) {
 		instance = this;
 		PDP = new PowerDistribution(Hardware.PDP_ID, ModuleType.kRev);
 		robotType = type;
+
 	}
 
 	public double getVoltage() {
@@ -117,6 +122,9 @@ public class Robot extends TimedRobot {
 		// NetworkTables.
 
 		logRobotInfo();
+		logger = new DriveStateSignalLogger(subsystems.drivebaseSubsystem);
+		driveBaseSim = logger.createNtLogger();
+
 	}
 
 	private void logRobotInfo() {
@@ -173,6 +181,8 @@ public class Robot extends TimedRobot {
 	@Override
 	public void robotPeriodic() {
 		CommandScheduler.getInstance().run();
+		logger.telemeterize();
+		driveBaseSim.update();
 	}
 
 	@Override

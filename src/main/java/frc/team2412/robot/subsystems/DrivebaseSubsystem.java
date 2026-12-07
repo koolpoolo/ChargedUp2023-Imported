@@ -43,7 +43,7 @@ import frc.team2412.robot.util.motorcontroller.TalonFXController;
 
 public class DrivebaseSubsystem extends SubsystemBase {
 
-	private static final boolean IS_COMP = Robot.getInstance().isCompetition();
+	private static final boolean IS_COMP = true;
 
 	// ordered from front left, front right, back left, back right
 	private static final Rotation2d[] PRACTICE_DRIVEBASE_ENCODER_OFFSETS = {
@@ -195,10 +195,12 @@ public class DrivebaseSubsystem extends SubsystemBase {
 	private DoublePublisher backRightTargetAnglePublisher;
 
 	private PIDController compTranslationalPID = new PIDController(0.0007, 0, 0);
-	private PIDController compRotationalPID = new PIDController(0.1, 0, 1);
+	private PIDController compRotationalPID = new PIDController(0.7, 0, 0.02);
 	private final double DEFAULT_COMP_TRANSLATIONAL_F = 12.0 / 5676.0; // ~0.00211
 	// old way of getting F
 	// 1 / moduleDriveMotors[0].getFreeSpeedRPS();
+	private static final double DRIVE_SIM_INERTIA = 0.001; // kg*m^2 at the motor shaft, rough guess
+	private static final double STEER_SIM_INERTIA = 0.0002; // rough guess
 
 	private DoubleSubscriber compTranslationalF;
 
@@ -238,6 +240,12 @@ public class DrivebaseSubsystem extends SubsystemBase {
 			// applying a blank configuration == the old configFactoryDefault()
 			moduleEncoders[i].getConfigurator().apply(new CANcoderConfiguration());
 			absolutePositionSignals[i] = moduleEncoders[i].getAbsolutePosition();
+		}
+
+		if (Robot.isSimulation()) {
+			for (int i = 0; i < moduleEncoders.length; i++) {
+				moduleEncoders[i].getSimState().setRawPosition(moduleOffsets[i].getRotations());
+			}
 		}
 		// Make sure we have real absolute readings before they're used to seed the
 		// steer motors
@@ -388,12 +396,6 @@ public class DrivebaseSubsystem extends SubsystemBase {
 		frontRightTargetAnglePublisher.set(states[1].angle.getDegrees());
 		backLeftTargetAnglePublisher.set(states[2].angle.getDegrees());
 		backRightTargetAnglePublisher.set(states[3].angle.getDegrees());
-
-		if (Robot.isSimulation()) {
-			ChassisSpeeds speeds = kinematics.toChassisSpeeds(states);
-			// Sim runs 50 times per second
-			updateSimAngle(Rotation2d.fromRadians(speeds.omegaRadiansPerSecond / 50));
-		}
 	}
 
 	/**
@@ -552,9 +554,35 @@ public class DrivebaseSubsystem extends SubsystemBase {
 
 	public void simInit(PhysicsSim sim) {
 		for (int i = 0; i < moduleDriveMotors.length; i++) {
-			moduleDriveMotors[i].simulationConfig(sim);
-			moduleAngleMotors[i].simulationConfig(sim);
+			if (IS_COMP) {
+				moduleDriveMotors[i].simulationInit(DRIVE_SIM_INERTIA);
+				moduleAngleMotors[i].simulationInit(STEER_SIM_INERTIA);
+			} else {
+				moduleDriveMotors[i].simulationConfig(sim);
+				moduleAngleMotors[i].simulationConfig(sim);
+			}
 		}
+	}
+
+	@Override
+	public void simulationPeriodic() {
+		if (IS_COMP) {
+			for (MotorController m : moduleDriveMotors)
+				m.simulationUpdate(0.02);
+			for (MotorController m : moduleAngleMotors)
+				m.simulationUpdate(0.02);
+		}
+
+		// The CANcoder sits on the module, so its reading is the steer motor position
+		// after the reduction, plus the mounting offset your getModuleAngles()
+		// subtracts.
+		for (int i = 0; i < moduleEncoders.length; i++) {
+			double moduleRotations = moduleAngleMotors[i].getIntegratedEncoderPosition() / STEER_REDUCTION;
+			moduleEncoders[i].getSimState().setRawPosition(moduleRotations + moduleOffsets[i].getRotations());
+		}
+
+		// Gyro follows what the modules actually did, not what was commanded
+		updateSimAngle(Rotation2d.fromRadians(getRobotRelativeSpeeds().omegaRadiansPerSecond * 0.02));
 	}
 
 	/** Update pose to reflect rotation */
@@ -688,5 +716,15 @@ public class DrivebaseSubsystem extends SubsystemBase {
 
 	public void setUseVisionMeasurements(boolean useVisionMeasurements) {
 		useVisionMeasurementsPublisher.set(useVisionMeasurements);
+	}
+
+	public SwerveModuleState[] getMeasuredModuleStates() {
+		Rotation2d[] moduleAngles = getModuleAngles();
+		SwerveModuleState[] measuredStates = new SwerveModuleState[4];
+		for (int i = 0; i < measuredStates.length; i++) {
+			measuredStates[i] = new SwerveModuleState(
+					moduleDriveMotors[i].getVelocity() / DRIVE_VELOCITY_COEFFICIENT, moduleAngles[i]);
+		}
+		return measuredStates;
 	}
 }

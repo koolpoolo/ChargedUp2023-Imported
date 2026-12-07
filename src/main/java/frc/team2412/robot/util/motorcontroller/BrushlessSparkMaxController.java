@@ -4,7 +4,7 @@ package frc.team2412.robot.util.motorcontroller;
 import com.revrobotics.PersistMode;
 import com.revrobotics.REVLibError;
 import com.revrobotics.ResetMode;
-
+import com.revrobotics.sim.SparkMaxSim;
 import com.revrobotics.spark.FeedbackSensor;
 import com.revrobotics.spark.SparkClosedLoopController;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
@@ -14,8 +14,10 @@ import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
 import edu.wpi.first.math.system.plant.DCMotor;
+import edu.wpi.first.math.system.plant.LinearSystemId;
 import edu.wpi.first.wpilibj.DriverStation;
-
+import edu.wpi.first.wpilibj.RobotController;
+import edu.wpi.first.wpilibj.simulation.DCMotorSim;
 import frc.team2412.robot.sim.PhysicsSim;
 import frc.team2412.robot.subsystems.DrivebaseSubsystem;
 
@@ -25,6 +27,10 @@ public class BrushlessSparkMaxController extends MotorController {
 
 	private final SparkMax motor;
 	private final SparkClosedLoopController motorPID;
+	private static final int SIM_SUBSTEPS = 20; // the real SparkMax loop runs at ~1 kHz
+
+	private SparkMaxSim motorSim;
+	private DCMotorSim motorPhysics;
 
 	private MotorControlMode mode;
 
@@ -80,6 +86,30 @@ public class BrushlessSparkMaxController extends MotorController {
 				PersistMode.kNoPersistParameters);
 
 		reportError(error);
+	}
+
+	@Override
+	public void simulationInit(double inertiaKgM2) {
+		DCMotor neo = DCMotor.getNEO(1);
+		motorSim = new SparkMaxSim(motor, neo);
+		// Modeled at the motor shaft (gearing = 1), because the SparkMax encoder is
+		// motor-side
+		motorPhysics = new DCMotorSim(
+				LinearSystemId.createDCMotorSystem(neo, inertiaKgM2, 1.0), neo);
+	}
+
+	@Override
+	public void simulationUpdate(double dt) {
+		if (motorSim == null)
+			return;
+		double vbus = RobotController.getBatteryVoltage();
+		double h = dt / SIM_SUBSTEPS;
+		motorSim.setBusVoltage(vbus);
+		for (int i = 0; i < SIM_SUBSTEPS; i++) {
+			motorPhysics.setInputVoltage(motorSim.getAppliedOutput() * vbus);
+			motorPhysics.update(h);
+			motorSim.iterate(motorPhysics.getAngularVelocityRPM(), vbus, h);
+		}
 	}
 
 	@Override
