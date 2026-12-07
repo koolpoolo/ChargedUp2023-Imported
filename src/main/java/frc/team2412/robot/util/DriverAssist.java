@@ -11,6 +11,7 @@ import com.pathplanner.lib.path.Waypoint;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 
@@ -119,6 +120,10 @@ public class DriverAssist {
 	public static Command alignRobotCommand(
 			DrivebaseSubsystem drivebaseSubsystem,
 			GamePieceType gamePieceType) {
+		if (!AutoBuilder.isConfigured()) {
+			DriverStation.reportError("AutoBuilder not configured; alignment disabled", false);
+			return Commands.none();
+		}
 
 		// Defer path generation until the command is scheduled.
 		// This ensures the current robot pose is used.

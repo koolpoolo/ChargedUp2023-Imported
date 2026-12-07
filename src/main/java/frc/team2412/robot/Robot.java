@@ -145,9 +145,9 @@ public class Robot extends TimedRobot {
 	 */
 	private void configureAutoBuilder() {
 		if (subsystems.drivebaseSubsystem == null) {
+			DriverStation.reportWarning("AutoBuilder not configured: no drivebase", false);
 			return;
 		}
-
 		try {
 			// Robot mass, MOI, module/wheel info etc. come from the PathPlanner GUI
 			// settings
@@ -170,7 +170,8 @@ public class Robot extends TimedRobot {
 			);
 		} catch (Exception e) {
 			DriverStation.reportError(
-					"Failed to configure PathPlanner AutoBuilder: " + e.getMessage(), e.getStackTrace());
+					"Failed to configure PathPlanner AutoBuilder: " + e, e.getStackTrace());
+			e.printStackTrace();
 		}
 	}
 

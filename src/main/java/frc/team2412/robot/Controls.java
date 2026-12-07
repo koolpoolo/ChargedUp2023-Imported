@@ -49,7 +49,6 @@ public class Controls {
 	private final Trigger scoreSequence;
 	private final Trigger scoreRelease;
 
-	private final Trigger intakeSequence;
 	private final Trigger intakeTrigger;
 
 	public Controls(Subsystems s) {
@@ -63,7 +62,6 @@ public class Controls {
 		scoreRelease = controller.leftTrigger(TRIGGER_THRESHOLD);
 
 		// Intake controls
-		intakeSequence = controller.rightBumper();
 		intakeTrigger = controller.rightTrigger(TRIGGER_THRESHOLD);
 
 		// Game piece selection
@@ -157,7 +155,7 @@ public class Controls {
 						WRIST_SCORE));
 
 		// Intake sequence moves the mechanism into pickup position.
-		intakeSequence.onTrue(
+		intakeTrigger.onTrue(
 				new SetFullArmCommand(
 						s.armSubsystem,
 						ARM_LOW_POSITION,
@@ -229,7 +227,7 @@ public class Controls {
 
 		// Automatically indicate the selected game piece
 		// when the intake sequence starts.
-		intakeSequence.onTrue(
+		intakeTrigger.onTrue(
 				Commands.either(
 						new LEDPurpleCommand(s.ledSubsystem),
 						new LEDYellowCommand(s.ledSubsystem),
