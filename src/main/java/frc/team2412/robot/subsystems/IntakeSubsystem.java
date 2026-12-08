@@ -25,7 +25,7 @@ public class IntakeSubsystem extends SubsystemBase {
 	// CONSTANTS
 	public static class IntakeConstants {
 		// speeds
-		public static final double INTAKE_HOLD_SPEED = 0.12;
+		public static final double INTAKE_HOLD_SPEED = 0.82;
 		public static final double INTAKE_IN_SPEED = 1.0;
 		public static final double INTAKE_OUT_SPEED = -0.1;
 		public static final double INTAKE_FAST_OUT_SPEED = -0.7;

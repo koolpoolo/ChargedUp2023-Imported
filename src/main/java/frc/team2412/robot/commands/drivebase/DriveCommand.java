@@ -19,36 +19,31 @@ public class DriveCommand extends Command {
 	private final DoubleSupplier turboRotation;
 
 	// shuffleboard
-	private static GenericEntry driveSpeedEntry =
-			Shuffleboard.getTab("Drivebase")
-					.addPersistent("Drive Speed", 1)
-					.withSize(2, 1)
-					.withWidget(BuiltInWidgets.kNumberSlider)
-					.withProperties(Map.of("Min", 0, "Max", 1))
-					.getEntry();
-	private static GenericEntry rotationSpeedEntry =
-			Shuffleboard.getTab("Drivebase")
-					.addPersistent("Rotation Speed", 1)
-					.withSize(2, 1)
-					.withWidget(BuiltInWidgets.kNumberSlider)
-					.withProperties(Map.of("Min", 0, "Max", 1))
-					.getEntry();
-	private static GenericEntry fieldOrientedEntry =
-			Shuffleboard.getTab("Drivebase")
-					.addPersistent("Field Oriented", true)
-					.withWidget(BuiltInWidgets.kToggleSwitch)
-					.getEntry();
-	private static GenericEntry cubeSpeedEntry =
-			Shuffleboard.getTab("Drivebase")
-					.addPersistent("Cube Speed", true)
-					.withWidget(BuiltInWidgets.kToggleSwitch)
-					.getEntry();
-	private static GenericEntry turboRotationEntry =
-			Shuffleboard.getTab("Drivebase")
-					.addPersistent("Turbo Rotation Modifier", TURBO_ROTATION_DEFAULT)
-					.withWidget(BuiltInWidgets.kNumberSlider)
-					.withProperties(Map.of("Min", 0.5, "Max", 2.5))
-					.getEntry();
+	private static GenericEntry driveSpeedEntry = Shuffleboard.getTab("Drivebase")
+			.addPersistent("Drive Speed", 1)
+			.withSize(2, 1)
+			.withWidget(BuiltInWidgets.kNumberSlider)
+			.withProperties(Map.of("Min", 0, "Max", 1))
+			.getEntry();
+	private static GenericEntry rotationSpeedEntry = Shuffleboard.getTab("Drivebase")
+			.addPersistent("Rotation Speed", 1)
+			.withSize(2, 1)
+			.withWidget(BuiltInWidgets.kNumberSlider)
+			.withProperties(Map.of("Min", 0, "Max", 1))
+			.getEntry();
+	private static GenericEntry fieldOrientedEntry = Shuffleboard.getTab("Drivebase")
+			.addPersistent("Field Oriented", true)
+			.withWidget(BuiltInWidgets.kToggleSwitch)
+			.getEntry();
+	private static GenericEntry cubeSpeedEntry = Shuffleboard.getTab("Drivebase")
+			.addPersistent("Cube Speed", true)
+			.withWidget(BuiltInWidgets.kToggleSwitch)
+			.getEntry();
+	private static GenericEntry turboRotationEntry = Shuffleboard.getTab("Drivebase")
+			.addPersistent("Turbo Rotation Modifier", TURBO_ROTATION_DEFAULT)
+			.withWidget(BuiltInWidgets.kNumberSlider)
+			.withProperties(Map.of("Min", 0.5, "Max", 2.5))
+			.getEntry();
 
 	public DriveCommand(
 			DrivebaseSubsystem drivebaseSubsystem,
@@ -68,11 +63,10 @@ public class DriveCommand extends Command {
 
 	@Override
 	public void execute() {
-		double rotationSpeedModifier =
-				rotationSpeedEntry.getDouble(1.0)
-						* (1
-								- (turboRotation.getAsDouble()
-										* (1 - turboRotationEntry.getDouble(TURBO_ROTATION_DEFAULT))));
+		double rotationSpeedModifier = rotationSpeedEntry.getDouble(1)
+				* (1
+						- (turboRotation.getAsDouble()
+								* (1 - turboRotationEntry.getDouble(TURBO_ROTATION_DEFAULT))));
 
 		double x = deadbandCorrection(-forward.getAsDouble());
 		double y = deadbandCorrection(strafe.getAsDouble());

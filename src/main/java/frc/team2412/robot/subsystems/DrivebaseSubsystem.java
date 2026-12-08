@@ -54,17 +54,17 @@ public class DrivebaseSubsystem extends SubsystemBase {
 	};
 	private static final Rotation2d[] COMP_DRIVEBASE_ENCODER_OFFSETS = {
 			// ALIGNMENT WITH BEVELS FACING RIGHT
-			Rotation2d.fromDegrees(249.521484),
-			Rotation2d.fromDegrees(298.388672),
+			Rotation2d.fromDegrees(249.521484 - 90),
+			Rotation2d.fromDegrees(298.388672 - 90),
 			Rotation2d.fromDegrees(314.912109),
-			Rotation2d.fromDegrees(21.685547 + 180)
+			Rotation2d.fromDegrees(21.685547 + 90)
 	};
 
 	// max drive speed is from SDS website and not calculated with robot weight
 	public static final double MAX_DRIVE_SPEED_METERS_PER_SEC = IS_COMP ? 4.4196 : 4.1148;
 	// this is calculated as rotations_per_sec = velocity/(2*pi*turning radius
 	// (diagonal diameter))
-	public static final Rotation2d MAX_ROTATIONS_PER_SEC = Rotation2d.fromRotations(IS_COMP ? 0.8574 : 1.0724);
+	public static final Rotation2d MAX_ROTATIONS_PER_SEC = Rotation2d.fromRotations(IS_COMP ? 0.4574 : 1.0724);
 
 	// magic number found by trial and error (aka informal characterization)
 	private static final double ODOMETRY_ADJUSTMENT = 0.973748457;
@@ -194,13 +194,13 @@ public class DrivebaseSubsystem extends SubsystemBase {
 	private DoublePublisher backLeftTargetAnglePublisher;
 	private DoublePublisher backRightTargetAnglePublisher;
 
-	private PIDController compTranslationalPID = new PIDController(0.0007, 0, 0);
-	private PIDController compRotationalPID = new PIDController(0.7, 0, 0.02);
+	private PIDController compTranslationalPID = new PIDController(0.7, 0, 0.07);
+	private PIDController compRotationalPID = new PIDController(1, 0, 0.1);
 	private final double DEFAULT_COMP_TRANSLATIONAL_F = 12.0 / 5676.0; // ~0.00211
 	// old way of getting F
 	// 1 / moduleDriveMotors[0].getFreeSpeedRPS();
-	private static final double DRIVE_SIM_INERTIA = 0.001; // kg*m^2 at the motor shaft, rough guess
-	private static final double STEER_SIM_INERTIA = 0.0002; // rough guess
+	private static final double DRIVE_SIM_INERTIA = 0.001144; // kg*m^2 at the motor shaft, rough guess
+	private static final double STEER_SIM_INERTIA = 0.000007; // rough guess
 
 	private DoubleSubscriber compTranslationalF;
 
