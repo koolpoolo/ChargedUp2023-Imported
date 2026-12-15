@@ -119,7 +119,7 @@ public class Controls {
 
 						// RT is reserved for intake.
 						// Use full drive speed.
-						() -> 1.0));
+						() -> 0.1));
 
 		// X-wheel defense mode
 		controller.leftStick().onTrue(
@@ -148,7 +148,7 @@ public class Controls {
 						s.armSubsystem,
 						WRIST_PRESCORE));
 
-		// Release trigger moves the wrist to scoring position.
+		// // Release trigger moves the wrist to scoring position.
 		scoreRelease.onTrue(
 				new SetWristCommand(
 						s.armSubsystem,

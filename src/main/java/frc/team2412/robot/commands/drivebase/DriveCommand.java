@@ -63,7 +63,7 @@ public class DriveCommand extends Command {
 
 	@Override
 	public void execute() {
-		double rotationSpeedModifier = rotationSpeedEntry.getDouble(1)
+		double rotationSpeedModifier = 0.1
 				* (1
 						- (turboRotation.getAsDouble()
 								* (1 - turboRotationEntry.getDouble(TURBO_ROTATION_DEFAULT))));
@@ -90,7 +90,7 @@ public class DriveCommand extends Command {
 								* rotationSpeedModifier
 								* DrivebaseSubsystem.MAX_ROTATIONS_PER_SEC
 										.getRotations()), // convert from percent to rotations per second
-				fieldOrientedEntry.getBoolean(true),
+				true,
 				false);
 	}
 
